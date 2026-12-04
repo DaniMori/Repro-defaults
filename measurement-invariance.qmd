@@ -1,0 +1,66 @@
+---
+title: "Measurement invariance"
+format:
+  html:
+    embed-resources: true
+    code-tools: true
+engine: jupyter
+---
+
+```{python}
+# pip install semopy pandas numpy
+import numpy as np
+import pandas as pd
+from semopy import ModelMeans
+
+np.random.seed(41970)
+
+df = pd.read_csv("dat/Measurement Invariance/mi-mplus-protzko.csv")
+items = [f"sd{i}" for i in range(1, 11)]
+G = sorted(df["fast"].unique())
+p, N = len(items), len(df)
+
+# semopy has no multigroup fit: stack groups as separate columns (NaN elsewhere);
+# FIML then reproduces the multigroup ML likelihood with correct group weights.
+wide = pd.concat([df.loc[df.fast == g, items].add_suffix(f"_{g}") for g in G])
+
+def spec(eq_loadings, eq_intercepts):
+    lines = [f"f{G[0]} ~~ 0*f{G[1]}"]  # groups are independent samples
+    for g in G:
+        lam = [f"1*{items[0]}_{g}"] + [
+            (f"l{k}*" if eq_loadings else "") + f"{it}_{g}"
+            for k, it in enumerate(items[1:], 2)
+        ]
+        lines.append(f"f{g} =~ " + " + ".join(lam))
+        if eq_intercepts:
+            lines += [f"{it}_{g} ~ i{k}*1" for k, it in enumerate(items, 1)]
+            if g != G[0]:
+                lines.append(f"f{g} ~ 1")  # latent mean must be free once intercepts are equal
+    return "\n".join(lines)
+
+# semopy's calc_stats assumes a single group, so chi2 is built from the
+# saturated and independence models, which have closed forms under ML.
+S = [np.cov(df.loc[df.fast == g, items].T, bias=True) for g in G]
+n = [(df.fast == g).sum() for g in G]
+sat = sum(ng * (np.linalg.slogdet(s)[1] + p) for ng, s in zip(n, S))
+base = sum(ng * (np.log(np.diag(s)).sum() + p) for ng, s in zip(n, S))
+moments = len(G) * (p + p * (p + 1) // 2)
+chi2_b, df_b = base - sat, moments - len(G) * 2 * p
+
+def indices(m):
+    chi2, dof = m.last_result.fun - sat, moments - len(m.param_vals)
+    cfi = 1 - max(chi2 - dof, 0) / max(chi2 - dof, chi2_b - df_b, 0)
+    rmsea = np.sqrt(len(G)) * np.sqrt(max(chi2 - dof, 0) / (dof * N))
+    return cfi, rmsea
+
+steps = {
+    "configural": (False, False),
+    "loadings equal": (True, False),
+    "loadings + intercepts equal": (True, True),
+}
+for label, (el, ei) in steps.items():
+    m = ModelMeans(spec(el, ei))
+    m.fit(wide, obj="ML")
+    cfi, rmsea = indices(m)
+    print(f"{label}: CFI = {cfi:.3f}, RMSEA = {rmsea:.3f}")
+```

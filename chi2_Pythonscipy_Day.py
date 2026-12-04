@@ -6,7 +6,7 @@ from scipy.stats import chi2_contingency
 # Report the χ2, df, and p-value
 
 
-data = pd.read_csv("/Users/tkmd/Projects/comp_rep/chi_square/chi2_r_schiekiera.csv")
+data = pd.read_csv("dat/Chi Square/chi2_r_schiekiera.csv")
 
 contingency = pd.crosstab(data["quartile"], data["covidence_support"])
 

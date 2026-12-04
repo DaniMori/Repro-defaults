@@ -21,7 +21,7 @@
 import pandas as pd
 from semopy import Model, calc_stats
 
-data = pd.read_csv("~/Projects/comp_rep/cfa/cfa_R_Roberson.csv")
+data = pd.read_csv("dat/CFA/cfa_R_Roberson.csv")
 
 model_spec = """
 
